@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#104d70">
+<meta name="description" content="Noticias y avisos de Alhendín, Granada">
+<title>Alhendín al Día</title>
+<link rel="manifest" href="manifest.json">
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17283e}
+header{position:sticky;top:0;z-index:10;background:#104d70;color:white;text-align:center;padding:20px}
+header h1{margin:0;font-size:25px}
+header p{margin:7px 0 0;font-size:13px;color:#dbeafe}
+.container{max-width:1050px;margin:auto;padding:20px 15px}
+.search-box{background:white;padding:15px;border-radius:14px;margin-bottom:20px}
+input,select{font:inherit;border:1px solid #cbd5e1;border-radius:9px;padding:13px}
+input{width:100%}
+.filters{display:flex;gap:8px;overflow-x:auto;margin-bottom:20px}
+.filter-btn{border:0;border-radius:25px;background:white;padding:12px 18px;cursor:pointer;white-space:nowrap;font-weight:bold}
+.filter-btn.active{background:#104d70;color:white}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:20px}
+.toolbar h2{font-size:19px}
+select{max-width:155px;background:white;font-size:13px}
+.news-grid{display:grid;grid-template-columns:1fr;gap:18px}
+.card{background:white;border-radius:15px;overflow:hidden;box-shadow:0 3px 12px #0001;cursor:pointer}
+.card:hover{transform:translateY(-2px)}
+.card:focus-visible,.filter-btn:focus-visible{outline:3px solid #2495b5}
+.card-image{width:100%;height:180px;object-fit:cover}
+.placeholder{height:150px;background:linear-gradient(135deg,#104d70,#2495b5);display:grid;place-items:center;font-size:48px}
+.card-content{padding:20px}
+.badge{display:inline-block;padding:6px 12px;border-radius:20px;font-size:12px;font-weight:bold}
+.ayuntamiento{background:#dcfce7;color:#166534}
+.prensa{background:#dbeafe;color:#1d4ed8}
+.card h3{font-size:21px;line-height:1.35}
+.summary{color:#64748b;line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid #e2e8f0;padding-top:14px;margin-top:20px;color:#64748b;font-size:12px}
+.modal{display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:15px;overflow-y:auto}
+.modal-content{background:white;max-width:700px;margin:35px auto;border-radius:16px;padding:25px}
+.modal-content p{line-height:1.8;white-space:pre-line}
+.close-btn{float:right;border:0;background:#e2e8f0;border-radius:50%;width:36px;height:36px;font-size:22px;cursor:pointer}
+.source-link{display:inline-block;background:#104d70;color:white;text-decoration:none;padding:13px 20px;border-radius:9px;margin-top:15px}
+footer{text-align:center;padding:35px 15px;color:#64748b;font-size:13px}
+@media(min-width:650px){.news-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1000px){.news-grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>📰 Alhendín al Día</h1>
+<p>Tu municipio, tus noticias</p>
+</header>
+
+<main class="container">
+
+<div class="search-box">
+<input id="searchInput" type="search" placeholder="🔍 Buscar noticias en Alhendín..." aria-label="Buscar noticias">
+</div>
+
+<nav class="filters" aria-label="Categorías">
+<button class="filter-btn active" data-category="Todas">Todas</button>
+<button class="filter-btn" data-category="Prensa">📰 Prensa</button>
+<button class="filter-btn" data-category="Ayuntamiento">🏛️ Ayuntamiento</button>
+</nav>
+
+<div class="toolbar">
+<h2>Últimas noticias</h2>
+<select id="sortSelect" aria-label="Ordenar noticias">
+<option value="recent">Más recientes</option>
+<option value="views">Más leídas</option>
+</select>
+</div>
+
+<div id="newsContainer" class="news-grid" aria-live="polite">
+<p>Cargando noticias...</p>
+</div>
+
+</main>
+
+<div id="newsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+<div class="modal-content">
+<button id="closeModal" class="close-btn" aria-label="Cerrar">×</button>
+<div id="modalBody"></div>
+</div>
+</div>
+
+<footer>Alhendín al Día · Noticias y avisos de Alhendín, Granada</footer>
+
+<script type="module">
+
+import {initializeApp} from
+"https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+
+import {
+getFirestore,collection,getDocs,doc,updateDoc,increment
+} from
+"https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+
+const firebaseConfig={
+apiKey:"AIzaSyBM7ypned1iljS-zx_giq7NUjYQYE9nPRM",
+authDomain:"alhendinnews.firebaseapp.com",
+projectId:"alhendinnews",
+storageBucket:"alhendinnews.firebasestorage.app",
+messagingSenderId:"767909352969",
+appId:"1:767909352969:web:696e7575a3c90edb07cad8"
+};
+
+const app=initializeApp(firebaseConfig);
+const db=getFirestore(app);
+
+let noticias=[];
+let categoriaActual="Todas";
+let ultimoFoco=null;
+
+const contenedor=document.getElementById("newsContainer");
+const buscador=document.getElementById("searchInput");
+const ordenador=document.getElementById("sortSelect");
+const modal=document.getElementById("newsModal");
+const cuerpo=document.getElementById("modalBody");
+
+function elemento(tipo,clase,texto){
+const e=document.createElement(tipo);
+if(clase)e.className=clase;
+if(texto!==undefined)e.textContent=texto;
+return e;
+}
+
+function normalizar(texto){
+return String(texto||"").normalize("NFD")
+.replace(/[\u0300-\u036f]/g,"").toLowerCase();
+}
+
+function fechaValor(n){
+const v=n.publishedAt||n.createdAt;
+if(!v)return 0;
+const d=typeof v.toDate==="function"?v.toDate():new Date(v);
+return Number.isNaN(d.getTime())?0:d.getTime();
+}
+
+function fechaTexto(n){
+const t=fechaValor(n);
+return t?new Date(t).toLocaleDateString("es-ES"):"Sin fecha";
+}
+
+async function cargarNoticias(){
+try{
+const resultado=await getDocs(collection(db,"news"));
+noticias=resultado.docs.map(d=>({id:d.id,...d.data()}));
+mostrarNoticias();
+}catch(error){
+console.error("Error al cargar noticias:",error);
+contenedor.textContent="No se han podido cargar las noticias.";
+}
+}
+
+function mostrarNoticias(){
+const texto=normalizar(buscador.value);
+
+const lista=noticias.filter(n=>{
+const categoria=categoriaActual==="Todas"||n.category===categoriaActual;
+const contenido=normalizar(
+(n.title||"")+" "+(n.summary||"")+" "+(n.source||"")
+);
+return categoria&&contenido.includes(texto);
+});
+
+lista.sort((a,b)=>ordenador.value==="views"
+?(Number(b.visits)||0)-(Number(a.visits)||0)
+:fechaValor(b)-fechaValor(a));
+
+contenedor.replaceChildren();
+
+if(!lista.length){
+contenedor.append(elemento("p","","No se han encontrado noticias."));
+return;
+}
+
+lista.forEach(n=>{
+const tarjeta=elemento("article","card");
+tarjeta.tabIndex=0;
+tarjeta.setAttribute("role","button");
+tarjeta.setAttribute("aria-label","Leer "+(n.title||"noticia"));
+
+if(n.image&&/^https:\/\//i.test(n.image)){
+const img=elemento("img","card-image");
+img.src=n.image;
+img.alt="";
+img.loading="lazy";
+tarjeta.append(img);
+}else{
+tarjeta.append(elemento("div","placeholder","📰"));
+}
+
+const contenido=elemento("div","card-content");
+const cat=n.category||"Prensa";
+contenido.append(elemento("span","badge "+(
+cat==="Ayuntamiento"?"ayuntamiento":"prensa"
+),cat));
+
+contenido.append(elemento("h3","",n.title||"Sin título"));
+contenido.append(elemento("p","summary",n.summary||""));
+
+const pie=elemento("div","card-footer");
+
+pie.append(
+elemento("span","",n.source||"Fuente desconocida"),
+elemento("span","",fechaTexto(n)),
+elemento("span","","👁️ "+(Number(n.visits)||0)+" visitas")
+);
+
+contenido.append(pie);
+tarjeta.append(contenido);
+
+tarjeta.addEventListener("click",()=>abrirNoticia(n));
+
+tarjeta.addEventListener("keydown",e=>{
+if(e.key==="Enter"||e.key===" "){
+e.preventDefault();
+abrirNoticia(n);
+}
+});
+
+contenedor.append(tarjeta);
+
+});
+
+}
+
+/* CONTADOR DE VISITAS */
+
+async function registrarVisita(n){
+
+const clave="alhendin_vista_"+n.id;
+
+try{
+
+if(localStorage.getItem(clave)==="1")return;
+
+if(n.registrandoVisita)return;
+
+n.registrandoVisita=true;
+
+await updateDoc(doc(db,"news",n.id),{
+visits:increment(1)
+});
+
+localStorage.setItem(clave,"1");
+
+n.visits=(Number(n.visits)||0)+1;
+
+mostrarNoticias();
+
+console.log("Visita registrada:",n.id);
+
+}catch(error){
+
+console.error("No se pudo registrar la visita:",error);
+
+}finally{
+
+n.registrandoVisita=false;
+
+}
+
+}
+
+/* VENTANA DE LECTURA */
+
+function abrirNoticia(n){
+
+ultimoFoco=document.activeElement;
+
+cuerpo.replaceChildren();
+
+const titulo=elemento("h2","",n.title||"Sin título");
+
+titulo.id="modalTitle";
+
+cuerpo.append(titulo);
+
+cuerpo.append(
+elemento("p","","Fuente: "+(n.source||"Desconocida"))
+);
+
+cuerpo.append(
+elemento("p","",n.content||n.summary||"Sin contenido disponible.")
+);
+
+if(n.sourceUrl){
+
+try{
+
+const url=new URL(n.sourceUrl);
+
+if(url.protocol==="https:"||url.protocol==="http:"){
+
+const enlace=elemento(
+"a","source-link","Leer noticia original ↗"
+);
+
+enlace.href=url.href;
+enlace.target="_blank";
+enlace.rel="noopener noreferrer";
+
+cuerpo.append(enlace);
+
+}
+
+}catch(error){
+
+console.warn("Enlace original no válido");
+
+}
+
+}
+
+modal.style.display="block";
+
+document.getElementById("closeModal").focus();
+
+registrarVisita(n);
+
+}
+
+/* CERRAR VENTANA */
+
+function cerrarModal(){
+
+modal.style.display="none";
+
+if(ultimoFoco&&ultimoFoco.isConnected){
+ultimoFoco.focus();
+}
+
+}
+
+document.getElementById("closeModal")
+.addEventListener("click",cerrarModal);
+
+modal.addEventListener("click",e=>{
+
+if(e.target===modal)cerrarModal();
+
+});
+
+document.addEventListener("keydown",e=>{
+
+if(e.key==="Escape"&&modal.style.display==="block"){
+cerrarModal();
+}
+
+});
+
+/* BUSCADOR */
+
+buscador.addEventListener("input",mostrarNoticias);
+
+/* ORDENACION */
+
+ordenador.addEventListener("change",mostrarNoticias);
+
+/* CATEGORIAS */
+
+document.querySelectorAll(".filter-btn").forEach(boton=>{
+
+boton.addEventListener("click",()=>{
+
+document.querySelectorAll(".filter-btn")
+.forEach(b=>b.classList.remove("active"));
+
+boton.classList.add("active");
+
+categoriaActual=boton.dataset.category;
+
+mostrarNoticias();
+
+});
+
+});
+
+/* INICIAR APLICACION */
+
+cargarNoticias();
+
+</script>
+
+</body>
+</html>

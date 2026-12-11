@@ -1,0 +1,8 @@
+{
+  "name": "Alhendín al Día",
+  "short_name": "Alhendín",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0c4a6e"
+}
