@@ -34,19 +34,40 @@ jobs:
       - name: Comprobar sintaxis
         run: node --check scripts/fetch-news.js
 
-      - name: Comprobar credencial Firebase
+      - name: Comprobar conexion real con Firestore
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          node --input-type=module -e '
-            const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-            if (!raw) throw new Error("Falta el secreto Firebase");
-            const datos = JSON.parse(raw);
-            if (datos.project_id !== "alhendinnews") {
-              throw new Error("Proyecto Firebase incorrecto");
-            }
-            console.log("Credencial Firebase configurada correctamente");
-          '
+          node --input-type=module <<'NODE'
+          import { initializeApp, cert } from "firebase-admin/app";
+          import { getFirestore } from "firebase-admin/firestore";
+
+          const secreto = process.env.FIREBASE_SERVICE_ACCOUNT;
+
+          if (!secreto) {
+            throw new Error("Falta el secreto de Firebase");
+          }
+
+          const credenciales = JSON.parse(secreto);
+
+          if (credenciales.project_id !== "alhendinnews") {
+            throw new Error("Proyecto Firebase incorrecto");
+          }
+
+          const app = initializeApp({
+            credential: cert(credenciales)
+          });
+
+          const db = getFirestore(app);
+
+          const resultado = await db
+            .collection("news")
+            .limit(1)
+            .get();
+
+          console.log("Conexion con Firestore correcta");
+          console.log("Documentos obtenidos en la prueba:", resultado.size);
+          NODE
 
       - name: Buscar noticias de Alhendin
         env:
