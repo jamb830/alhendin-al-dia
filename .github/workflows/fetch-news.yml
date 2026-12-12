@@ -2,6 +2,12 @@ name: Buscar noticias de Alhendin
 
 on:
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Autorizar publicación de noticias en Firebase'
+        required: true
+        type: boolean
+        default: false
 
   schedule:
     - cron: '17 * * * *'
@@ -34,7 +40,7 @@ jobs:
       - name: Comprobar sintaxis
         run: node --check scripts/fetch-news.js
 
-      - name: Comprobar conexion real con Firestore
+      - name: Comprobar conexion con Firestore
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -45,7 +51,7 @@ jobs:
           const secreto = process.env.FIREBASE_SERVICE_ACCOUNT;
 
           if (!secreto) {
-            throw new Error("Falta el secreto de Firebase");
+            throw new Error("Falta el secreto Firebase");
           }
 
           const credenciales = JSON.parse(secreto);
@@ -66,10 +72,11 @@ jobs:
             .get();
 
           console.log("Conexion con Firestore correcta");
-          console.log("Documentos obtenidos en la prueba:", resultado.size);
+          console.log("Documentos obtenidos:", resultado.size);
           NODE
 
-      - name: Buscar noticias de Alhendin
+      - name: Buscar y publicar noticias de Alhendin
         env:
-          WRITE_NEWS: '0'
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WRITE_NEWS: ${{ github.event_name == 'workflow_dispatch' && inputs.publicar && '1' || '0' }}
         run: node scripts/fetch-news.js
