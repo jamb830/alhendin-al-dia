@@ -1,0 +1,40 @@
+name: Buscar noticias de Alhendin
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fetch-news
+  cancel-in-progress: false
+
+jobs:
+  buscar-noticias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Comprobar sintaxis
+        run: node --check scripts/fetch-news.js
+
+      - name: Buscar noticias de Alhendin
+        env:
+          WRITE_NEWS: '0'
+        run: node scripts/fetch-news.js
