@@ -34,6 +34,20 @@ jobs:
       - name: Comprobar sintaxis
         run: node --check scripts/fetch-news.js
 
+      - name: Comprobar credencial Firebase
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          node --input-type=module -e '
+            const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+            if (!raw) throw new Error("Falta el secreto Firebase");
+            const datos = JSON.parse(raw);
+            if (datos.project_id !== "alhendinnews") {
+              throw new Error("Proyecto Firebase incorrecto");
+            }
+            console.log("Credencial Firebase configurada correctamente");
+          '
+
       - name: Buscar noticias de Alhendin
         env:
           WRITE_NEWS: '0'
